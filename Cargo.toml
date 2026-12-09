@@ -1,0 +1,26 @@
+[package]
+name = "{{project-name}}"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[[bin]]
+name = "{{project-name}}"
+path = "Core/main.rs"
+test = false
+bench = false
+
+[build-dependencies]
+cubemx-rust = { git = "https://github.com/embeddteam/cubemx-rust", rev = "ada3fef86880ecf3e150b744d89370ade98ef6d8" }
+
+[profile.dev]
+panic = "abort"
+opt-level = 1
+
+[profile.release]
+panic = "abort"
+opt-level = "s"
+codegen-units = 1
+lto = "thin"

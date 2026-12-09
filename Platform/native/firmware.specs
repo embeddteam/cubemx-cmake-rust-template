@@ -1,0 +1,6 @@
+*link:
++ -Map %:getenv(OUT_DIR /cube-firmware.map)
+
+*post_link:
+cmake -E copy %{o*:%*} %:getenv(CUBE_FIRMWARE_ARTIFACT .elf)
+cmake -E copy %:getenv(OUT_DIR /cube-firmware.map) %:getenv(CUBE_FIRMWARE_ARTIFACT .map)

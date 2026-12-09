@@ -1,0 +1,6 @@
+[build]
+target = "{{rust_target}}"
+
+[target.{{rust_target}}]
+linker = "arm-none-eabi-gcc"
+rustflags = ["-C", "target-cpu={{rust_cpu}}"]

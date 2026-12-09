@@ -1,0 +1,96 @@
+cmake_minimum_required(VERSION 3.22)
+project(cube C ASM)
+set(CMAKE_C_STANDARD 11)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Core/Src/main.c")
+    message(FATAL_ERROR "CubeMX export is pending. Run python tools/cubemx.py after.")
+endif()
+
+add_library(cube STATIC)
+add_subdirectory(cmake/stm32cubemx)
+
+# CubeMX records the locations it writes during code generation.
+function(use_platform_paths target property)
+    get_target_property(entries ${target} ${property})
+    set(core "${CMAKE_CURRENT_SOURCE_DIR}/Core")
+    set(result)
+    foreach(entry IN LISTS entries)
+        cmake_path(IS_PREFIX core "${entry}" NORMALIZE is_core)
+        if(is_core)
+            cmake_path(NORMAL_PATH entry)
+            cmake_path(RELATIVE_PATH entry BASE_DIRECTORY "${core}" OUTPUT_VARIABLE relative)
+            if(relative MATCHES "^Src/(main|stm32[^/]*_it)\\.c$")
+                continue()
+            endif()
+            set(entry "${CMAKE_CURRENT_SOURCE_DIR}/Platform/${relative}")
+        endif()
+        list(APPEND result "${entry}")
+    endforeach()
+    set_property(TARGET ${target} PROPERTY ${property} "${result}")
+endfunction()
+
+use_platform_paths(cube SOURCES)
+use_platform_paths(STM32_Drivers SOURCES)
+use_platform_paths(stm32cubemx INTERFACE_INCLUDE_DIRECTORIES)
+set_target_properties(cube PROPERTIES ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
+
+if(CUBE_BINDGEN)
+    if(NOT CMAKE_C_COMPILER_ID STREQUAL "GNU")
+        message(FATAL_ERROR "The CubeMX Rust project requires the Arm GNU toolchain.")
+    endif()
+
+    string(TOUPPER "${CMAKE_BUILD_TYPE}" build_type)
+    separate_arguments(clang_args NATIVE_COMMAND "${CMAKE_C_FLAGS} ${CMAKE_C_FLAGS_${build_type}}")
+    list(FILTER clang_args INCLUDE REGEX "^-m|^-f(no-)?short-(enums|wchar)$")
+    separate_arguments(link_args NATIVE_COMMAND "${CMAKE_EXE_LINKER_FLAGS}")
+    # The Cargo build writes a map next to its ELF, using the CubeMX linker script.
+    list(FILTER link_args EXCLUDE REGEX "^-Wl,-Map[=,]")
+    list(FIND link_args "-T" script_index)
+    if(script_index GREATER_EQUAL 0)
+        math(EXPR script_path_index "${script_index} + 1")
+        list(GET link_args ${script_path_index} linker_script)
+        list(REMOVE_AT link_args ${script_index} ${script_path_index})
+    else()
+        foreach(arg IN LISTS link_args)
+            if(arg MATCHES "^-T(.+)$")
+                set(linker_script "${CMAKE_MATCH_1}")
+                list(REMOVE_ITEM link_args "${arg}")
+                break()
+            endif()
+        endforeach()
+    endif()
+    if(NOT linker_script)
+        message(FATAL_ERROR "CubeMX did not configure a GNU linker script.")
+    endif()
+    cmake_path(ABSOLUTE_PATH linker_script NORMALIZE)
+
+    get_target_property(cube_dependencies cube LINK_LIBRARIES)
+    foreach(target IN ITEMS cube ${cube_dependencies})
+        if(TARGET "${target}")
+            get_target_property(sources "${target}" SOURCES)
+            if(sources)
+                list(APPEND cube_sources ${sources})
+            endif()
+        endif()
+    endforeach()
+
+    set(cube_includes "$<TARGET_PROPERTY:stm32cubemx,INTERFACE_INCLUDE_DIRECTORIES>")
+    set(cube_defines "$<FILTER:$<TARGET_PROPERTY:stm32cubemx,INTERFACE_COMPILE_DEFINITIONS>,EXCLUDE,^$>")
+    string(JOIN "\nclang_arg=" clang_args ${clang_args})
+    string(JOIN "\nlink_arg=" link_args ${link_args})
+    file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/cargo-build.txt" CONTENT
+"compiler=${CMAKE_C_COMPILER}
+linker_script=${linker_script}
+clang_arg=${clang_args}
+clang_arg=-I$<JOIN:${cube_includes},\nclang_arg=-I>
+clang_arg=-D$<JOIN:${cube_defines},\nclang_arg=-D>
+link_arg=${link_args}
+input=$<JOIN:${cube_sources};${cube_includes},\ninput=>
+")
+
+    set(inline_c "${CMAKE_BINARY_DIR}/cube-inline.c")
+    set_source_files_properties("${inline_c}" PROPERTIES GENERATED TRUE)
+    target_sources(cube PRIVATE "${inline_c}")
+endif()

@@ -1,9 +1,9 @@
 [template]
-include = ["rust/Cargo.toml", "rust/firmware.cmake"]
+include = ["Cargo.toml", ".cargo/config.toml"]
 
 [hooks]
-post = ["register-cubemx.rhai"]
+post = ["prepare-project.rhai"]
 
 [placeholders]
-rust_target = { type = "string", prompt = "Rust target for the MCU", default = "thumbv7em-none-eabihf", regex = "^thumb[a-z0-9]+-none-eabi(hf)?$" }
-rust_cpu = { type = "string", prompt = "Rust target CPU", default = "cortex-m7", regex = "^cortex-m[a-z0-9]+$" }
+rust_target = { type = "string", prompt = "Rust target for the MCU", regex = "^thumb[a-z0-9]+-none-eabi(hf)?$" }
+rust_cpu = { type = "string", prompt = "Rust target CPU", regex = "^cortex-m[a-z0-9]+$" }
