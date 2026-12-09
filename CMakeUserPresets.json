@@ -1,0 +1,31 @@
+{
+    "version": 4,
+    "configurePresets": [
+        {
+            "name": "RustDebug",
+            "inherits": "Debug",
+            "binaryDir": "${sourceDir}/build/${presetName}",
+            "cacheVariables": {
+                "CMAKE_PROJECT_INCLUDE": "${sourceDir}/rust/firmware.cmake"
+            }
+        },
+        {
+            "name": "RustRelease",
+            "inherits": "Release",
+            "binaryDir": "${sourceDir}/build/${presetName}",
+            "cacheVariables": {
+                "CMAKE_PROJECT_INCLUDE": "${sourceDir}/rust/firmware.cmake"
+            }
+        }
+    ],
+    "buildPresets": [
+        {
+            "name": "RustDebug",
+            "configurePreset": "RustDebug"
+        },
+        {
+            "name": "RustRelease",
+            "configurePreset": "RustRelease"
+        }
+    ]
+}
