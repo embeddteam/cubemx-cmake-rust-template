@@ -1,0 +1,59 @@
+# Rust для STM32CubeMX с CMake
+
+Шаблон добавляет Rust в существующий проект STM32CubeMX. CubeMX по-прежнему задаёт тактирование и конфигурацию периферии. Скрипт шаблона переводит точку входа и инициализацию из `main.c` в `Core/main.rs`, а обработчики прерываний — в `Core/interrupts.rs`. Прошивка собирается командой `cargo build`. Cargo вызывает CMake для сборки startup-кода, HAL и middleware, а bindgen делает их C API доступным из Rust через модуль `ffi`.
+
+## Подготовка
+
+Понадобятся STM32CubeMX, Rust с Cargo и rustup, Python с командой `python`, CMake, Ninja, Arm GNU Toolchain (`arm-none-eabi-gcc`) и libclang. Добавьте исполняемые файлы в `PATH`. Если bindgen не находит libclang, задайте `LIBCLANG_PATH` равным пути к каталогу библиотеки.
+
+В примере используется STM32H743 с ядром Cortex-M7 и параметром `-mfloat-abi=hard`. Установите инструменты и целевую платформу Rust.
+
+```powershell
+cargo install cargo-generate --locked
+rustup component add rustfmt
+rustup target add thumbv7em-none-eabihf
+python -m pip install pycparser
+```
+
+## Подключение к проекту CubeMX
+
+1. Для примера включите **USART2 → Asynchronous** и установите скорость **115200**. Оставьте инициализацию периферии в `main.c`, чтобы CubeMX разместил там дескриптор `huart2`.
+2. В **Project Manager** выберите **Toolchain / IDE → CMake** и **Default Compiler/Linker → GCC**. Нажмите **Generate Code** и закройте проект в CubeMX.
+3. Откройте PowerShell в каталоге с файлом `.ioc` и сгенерированным `CMakeLists.txt`. Сохраните исходное состояние проекта в системе контроля версий. Команда ниже заменяет корневой `CMakeLists.txt`, переносит оставшиеся C-файлы и заголовки из `Core/Src` и `Core/Inc` в `Platform` и регистрирует в `.ioc` скрипты для повторной генерации.
+
+```powershell
+cargo generate --git https://github.com/embeddteam/cubemx-cmake-rust-template.git --init --name uart-demo --no-workspace --allow-commands --define rust_target=thumbv7em-none-eabihf --define rust_cpu=cortex-m7
+```
+
+Для другого микроконтроллера сверьте `rust_cpu` и `rust_target` с параметрами `-mcpu` и `-mfloat-abi` в сгенерированном файле `cmake/gcc-arm-none-eabi.cmake`. Установите выбранную цель через `rustup target add`. Например, для Cortex-M3 используются `cortex-m3` и `thumbv7m-none-eabi`. Конвертер поддерживает типовые конструкции инициализации HAL и простые обработчики IRQ. Если в C-коде встретится неподдерживаемая конструкция, экспорт остановится с диагностикой.
+
+## Пример использования USART2 из Rust
+
+В `Core/main.rs` найдите секцию `USER CODE 2` после вызова `MX_USART2_UART_Init()` и добавьте отправку сообщения между существующими маркерами. Дескриптор `huart2` создаёт конвертер, а сигнатуру `HAL_UART_Transmit` bindgen берёт из заголовков HAL.
+
+```rust
+// USER CODE BEGIN 2
+let mut message = *b"Hello from Rust!\r\n";
+ffi::HAL_UART_Transmit(&raw mut huart2, message.as_mut_ptr(), message.len() as u16, 100);
+// USER CODE END 2
+```
+
+Соберите прошивку из корня проекта.
+
+```powershell
+cargo build
+cargo build --release
+```
+
+Отладочная сборка создаёт `uart-demo.elf` и `uart-demo.map` в каталоге `target/thumbv7em-none-eabihf/debug/`, а сборка с `--release` — в `target/thumbv7em-none-eabihf/release/`. Запишите ELF на плату. Для проверки соедините TX периферии USART2 с RX адаптера USB–UART на 3,3 В и подключите общий GND. Откройте последовательный терминал (115200, 8N1) и нажмите Reset. В терминале появится строка `Hello from Rust!`.
+
+## Повторная генерация
+
+Переоткройте `.ioc` в CubeMX, чтобы он загрузил зарегистрированные скрипты. При следующем **Generate Code** скрипт `tools/cubemx_before.py` подготовит C-файлы, а `tools/cubemx_after.py` обновит Rust-код. Храните изменения в `Core/main.rs` внутри парных маркеров `USER CODE`. Экспорт сохраняет их содержимое и сообщает о конфликте, если заполненная секция исчезла или получила другой код со стороны C.
+
+Если CubeMX уже сгенерировал файлы в `Core/Src`, а завершающий скрипт не выполнился, запустите экспорт из корня проекта и повторите сборку.
+
+```powershell
+python tools/cubemx.py after
+cargo build
+```
