@@ -46,6 +46,7 @@ class GenerationTests(unittest.TestCase):
                     self.assertIn(f"ProjectManager.UAScript{phase}Path={hook}", settings)
                     self.assertTrue((dest / hook).is_file(), hook)
                 self.assertFalse((dest / ".github/workflows/release.yml").exists())
+                self.assertFalse((dest / "tests").exists())
 
 
 if __name__ == "__main__":

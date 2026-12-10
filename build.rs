@@ -47,7 +47,7 @@ fn main() {
     let wrapper = native.join("wrapper.h");
     let bindings = bindgen::Builder::default()
         .header(wrapper.to_str().expect("UTF-8 wrapper header path"))
-        .allowlist_file(r".*[/\\](Drivers|Middlewares|Platform|FATFS|USB_DEVICE)[/\\].*")
+        .allowlist_file(r".*[/\\](Drivers|Middlewares|Platform|FATFS|USB_DEVICE|LWIP)[/\\].*")
         // Bindgen 0.72 treats writable CMSIS output parameters as const.
         .blocklist_function("(?:__)?NVIC_DecodePriority")
         .wrap_static_fns(true)

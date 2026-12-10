@@ -327,7 +327,14 @@ def init_template(root):
 
     # Keep CubeMX's initial CMake file recoverable before installing the Cargo build.
     outputs[root / "target/cubemx/CMakeLists.txt.original"] = cmake.read_bytes()
-    outputs[cmake] = cmake_template.read_bytes()
+    # Keep CubeMX's project-specific settings, including additional linker scripts.
+    project, replaced = re.subn(
+        r"^([ \t]*)add_executable\s*\(\s*(\$\{(?:CMAKE_)?PROJECT_NAME\})\s*\)",
+        r"\1add_library(\2 STATIC)", cmake.read_text(encoding="utf-8-sig"), flags=re.M | re.I,
+    )
+    if replaced != 1:
+        project = cmake_template.read_text(encoding="utf-8")
+    outputs[cmake] = (project.rstrip() + "\n\ninclude(Platform/native/firmware.cmake)\n").encode()
     outputs[ioc] = settings
     publish(root, inputs, outputs)
     cmake_template.unlink()
