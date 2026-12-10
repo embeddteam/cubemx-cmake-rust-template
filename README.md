@@ -50,10 +50,10 @@ cargo generate embeddteam/cubemx-cmake-rust-template -t v0.1.1 --init -n test103
 В `Core/main.rs` найдите секцию `USER CODE 2` после вызова `MX_USART2_UART_Init()` и добавьте отправку сообщения между существующими маркерами. Дескриптор `huart2` создаёт конвертер, а сигнатуру `HAL_UART_Transmit` bindgen берёт из заголовков HAL.
 
 ```rust
-// USER CODE BEGIN 2
+/* USER CODE BEGIN 2 */
 let mut message = *b"Hello from Rust!\r\n";
 ffi::HAL_UART_Transmit(&raw mut huart2, message.as_mut_ptr(), message.len() as u16, 100);
-// USER CODE END 2
+/* USER CODE END 2 */
 ```
 
 Соберите прошивку из корня проекта.

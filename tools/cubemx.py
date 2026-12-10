@@ -28,7 +28,7 @@ fn panic(_info: &core::panic::PanicInfo<'_>) -> ! {
     }
 }
 """
-USER_CODE = re.compile(r"^[ \t]*// USER CODE BEGIN ([\w ]+)\n(.*?)^[ \t]*// USER CODE END \1$", re.M | re.S)
+USER_MARKER = re.compile(r"^[ \t]*(/\*|//) USER CODE (BEGIN|END) (.*)$", re.M)
 HOOKS = {
     b"ProjectManager.UAScriptBeforePath=": b"tools/cubemx_before.py",
     b"ProjectManager.UAScriptAfterPath=": b"tools/cubemx_after.py",
@@ -59,12 +59,23 @@ def statements(text):
 
 
 def user_regions(text):
-    pairs = list(USER_CODE.finditer(text))
-    markers = re.findall(r"^[ \t]*// USER CODE (BEGIN|END) (.+)$", text, re.M)
-    expected = [(edge, pair[1]) for pair in pairs for edge in ("BEGIN", "END")]
-    if markers != expected or len(set(markers)) != len(markers):
+    markers = []
+    for match in USER_MARKER.finditer(text):
+        opener, edge, label = match.groups()
+        pattern = r"([\w ]+) \*/" if opener == "/*" else r"([\w ]+)"
+        name = re.fullmatch(pattern, label.rstrip(" \t"))
+        if not name:
+            raise ValueError("Invalid Rust USER CODE marker")
+        markers.append((edge, name[1], match))
+
+    regions = {}
+    if len(markers) % 2:
         raise ValueError("Unpaired or duplicate Rust USER CODE marker")
-    return pairs
+    for (begin, name, first), (end, end_name, last) in zip(markers[::2], markers[1::2]):
+        if (begin, end) != ("BEGIN", "END") or name != end_name or name in regions:
+            raise ValueError("Unpaired or duplicate Rust USER CODE marker")
+        regions[name] = (first.end() + 1, last.start())
+    return regions
 
 
 def cube_files(directory):
@@ -129,20 +140,20 @@ def board_sources(source, previous):
     markers = {}
     c_section = re.compile(r"^[ \t]*/\* USER CODE (BEGIN|END) ([\w ]+) \*/[ \t]*$", re.M)
 
-    def mark(match, tag):
+    def mark(match):
         name = f"cubemx_user_section_{len(markers)}"
-        markers[name] = f"{match[1]} {tag}"
+        markers[name] = match[0].strip()
         return name + "();"
 
     def mark_main(match):
         # CubeMX places the loop's braces across the WHILE and 3 sections.
         # The C parser reads the loop itself and its contents directly.
-        return c_section.sub(lambda m: m[0] if m[2] in {"WHILE", "3"} else mark(m, m[2]),
+        return c_section.sub(lambda m: m[0] if m[2] in {"WHILE", "3"} else mark(m),
                              match[0])
 
     def mark_init(match):
         if re.fullmatch(r"\w+_Init[ _]\d+", match[2]):
-            return mark(match, match[2])
+            return mark(match)
         return match[0]
 
     source = c_section.sub(mark_init, source)
@@ -150,22 +161,23 @@ def board_sources(source, previous):
     main, hardware, macros = translate(uncomment(source), markers)
     board = format_rust(f"{GENERATED}{ENTRY_ATTRIBUTES}\n{main}\n\n{hardware}\n")
 
-    saved_code = {m[1]: m[2] for m in user_regions(previous) if m[2].strip()}
-    user_regions(board)
-
-    def restore(match):
-        saved = saved_code.pop(match[1], None)
+    saved_code = {name: previous[start:end] for name, (start, end) in user_regions(previous).items()
+                  if previous[start:end].strip()}
+    restored = []
+    cursor = 0
+    for name, (start, end) in user_regions(board).items():
+        saved = saved_code.pop(name, None)
         if saved is None:
-            return match[0]
-        if match[2].strip() and match[2] != saved:
-            raise ValueError(f"Both C and Rust supply USER CODE {match[1]}; reconcile the two sections.")
-        offset = match.start(2) - match.start()
-        return match[0][:offset] + saved + match[0][offset + len(match[2]):]
-
-    board = USER_CODE.sub(restore, board)
+            continue
+        generated = board[start:end]
+        if generated.strip() and generated != saved:
+            raise ValueError(f"Both C and Rust supply USER CODE {name}; reconcile the two sections.")
+        restored.extend((board[cursor:start], saved))
+        cursor = end
     if saved_code:
         raise ValueError(f"New configuration omits Rust USER CODE {', '.join(saved_code)}; move it before retrying.")
-    return board, macros
+    restored.append(board[cursor:])
+    return "".join(restored), macros
 
 
 def interrupts(source, startup, *, freertos):

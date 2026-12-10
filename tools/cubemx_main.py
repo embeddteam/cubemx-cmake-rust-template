@@ -187,7 +187,7 @@ class Board:
                 var = self.expression(node.expr)
                 line = f"{var} = {var}.wrapping_add(1);"
             elif isinstance(node, ast.FuncCall) and isinstance(node.name, ast.ID) and node.name.name in self.markers:
-                line = "// USER CODE " + self.markers[node.name.name]
+                line = self.markers[node.name.name]
             elif isinstance(node, ast.FuncCall):
                 line = self.expression(node) + ";"
             elif isinstance(node, ast.If) and node.iffalse is None and isinstance(node.iftrue, ast.Compound):

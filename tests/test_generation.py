@@ -3,6 +3,7 @@
 import json
 import shutil
 import subprocess
+import sys
 import tempfile
 import tomllib
 import unittest
@@ -20,6 +21,36 @@ PROJECTS = {
 
 
 class GenerationTests(unittest.TestCase):
+    def test_user_code_markers_survive_regeneration(self):
+        fixture = TESTS / "F303_GPIO"
+        with tempfile.TemporaryDirectory() as temp:
+            dest = Path(temp)
+            core = dest / "Core"
+            shutil.copytree(fixture / "Core", core)
+            shutil.copytree(TESTS.parent / "tools", dest / "tools")
+            shutil.copy2(fixture / "startup_stm32f303xc.s", dest)
+            before = [sys.executable, str(dest / "tools/cubemx_before.py")]
+            after = [sys.executable, str(dest / "tools/cubemx_after.py")]
+
+            subprocess.run(after, cwd=dest, check=True)
+            path = core / "main.rs"
+            board = path.read_text(encoding="utf-8")
+            self.assertNotIn("// USER CODE ", board)
+            self.assertIn("/* USER CODE BEGIN MX_GPIO_Init_1 */", board)
+
+            empty = "    /* USER CODE BEGIN 2 */\n    /* USER CODE END 2 */"
+            self.assertIn(empty, board)
+            body = "    // User comment\n    let _ = 42;\n"
+            saved = "    /* USER CODE BEGIN 2 */\n" + body + "    /* USER CODE END 2 */"
+            legacy = "    // USER CODE BEGIN 2\n" + body + "    // USER CODE END 2"
+            path.write_text(board.replace(empty, legacy), encoding="utf-8")
+
+            for _ in range(2):
+                subprocess.run(before, cwd=dest, check=True)
+                shutil.copytree(fixture / "Core", core, dirs_exist_ok=True)
+                subprocess.run(after, cwd=dest, check=True)
+                self.assertEqual(path.read_text(encoding="utf-8"), board.replace(empty, saved))
+
     def test_all_projects(self):
         self.assertEqual({ioc.parent.name for ioc in TESTS.glob("*/*.ioc")}, set(PROJECTS))
         for project, (target, cpu) in PROJECTS.items():
