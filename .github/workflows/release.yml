@@ -1,0 +1,48 @@
+name: Release
+run-name: Release ${{ inputs.tag }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag (e.g. v1.0.0)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  generation:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install generator and dependencies
+        working-directory: ${{ runner.temp }}
+        run: |
+          python -m pip install pycparser==2.21
+          rustup component add rustfmt
+          cargo install cargo-generate --version 0.26.0 --locked
+      - name: Generate and check fixture projects
+        run: python tests/test_generation.py -v
+
+  release:
+    needs: generation
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tag the tested commit and publish the release
+        env:
+          TAG: ${{ inputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git check-ref-format "refs/tags/$TAG"
+          git push origin "$GITHUB_SHA:refs/tags/$TAG"
+          gh release create --verify-tag --generate-notes --title "$TAG" -- "$TAG"

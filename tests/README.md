@@ -2,30 +2,45 @@
 
 Образцы сгенерированы STM32CubeMX 6.19.0 с настройками **CMake** и **GCC**. Каждый каталог содержит `.ioc`, C-исходники и библиотеки, необходимые для сборки. Скрипты до и после генерации CubeMX регистрирует шаблон при установке.
 
-| Каталог | Микроконтроллер | `rust_target` | `rust_cpu` |
+## Примеры периферии
+
+| Проект | Контроллер | STM32Cube FW | Как проверить на плате |
 |---|---|---|---|
-| `TestConverter` | STM32F103CBT6 | `thumbv7m-none-eabi` | `cortex-m3` |
-| `ADC_Recorder_Firmware_CPP` | STM32H743ZIT6 | `thumbv7em-none-eabihf` | `cortex-m7` |
+| [F103_USB_CDC](F103_USB_CDC/F103_USB_CDC.ioc) | STM32F103CBT6 | F1 1.8.7 | Откройте виртуальный COM-порт. Раз в секунду приходит строка `STM32F103 USB CDC`. Для USB FS используются PA11 (D−), PA12 (D+), подтяжка 1,5 кОм от D+ к 3,3 В и кварц HSE 8 МГц. |
+| [F303_GPIO](F303_GPIO/F303_GPIO.ioc) | STM32F303VCT6 | F3 1.12.0 | Светодиод на PE9 (LD3 на STM32F3DISCOVERY) меняет состояние каждые 500 мс. Контроллер работает от HSI. |
+| [F407_LwIP](F407_LwIP/F407_LwIP.ioc) | STM32F407VET6 | F4 1.28.3 | Подключите внешний PHY DP83848 по RMII с опорным сигналом 50 МГц на PA1. Задайте компьютеру адрес `192.168.1.10/24` и выполните `ping 192.168.1.40`. Главный цикл обслуживает приём Ethernet и таймеры lwIP. |
+| [H743_FatFs_FreeRTOS](H743_FatFs_FreeRTOS/H743_FatFs_FreeRTOS.ioc) | STM32H743ZIT6 | H7 1.13.0 | Вставьте SD-карту FAT16/FAT32 до сброса. Задача FreeRTOS монтирует том и считает файлы в корневом каталоге. В отладчике `sdResult == FR_OK` означает успех, `rootFiles` содержит число файлов. |
+| [G071_SPI_DMA](G071_SPI_DMA/G071_SPI_DMA.ioc) | STM32G071RBT6 | G0 1.6.3 | На NUCLEO-G071RB соедините PB5 (MOSI) с PB4 (MISO). Каждые 250 мс SPI1 передаёт четыре байта через DMA и сравнивает ответ. При совпадении горит LD4 на PA5. Тактовый сигнал SPI выведен на PB3. |
 
-ADC Recorder сгенерирован из исходного `.ioc` в пустом каталоге. В нём есть штатный код CubeMX для периферии и FreeRTOS. `TestConverter` сгенерирован с копированием необходимых библиотек. Для проверки работайте с копией, поскольку шаблон преобразует исходники в выбранном каталоге.
+На F407 линии RMII подключены к PA7 (CRS_DV), PC4/PC5 (RXD0/RXD1), PB11 (TX_EN) и PB12/PB13 (TXD0/TXD1). Для управления PHY используются PA2 (MDIO) и PC1 (MDC).
 
-Из корня репозитория шаблона выполните в PowerShell:
+На H743 используются кварц HSE 25 МГц, внутренний LDO и SYSCLK 480 МГц. Подключите SDMMC1 к PC8–PC11 (D0–D3), PC12 (CK) и PD2 (CMD). Контакт обнаружения карты замыкает PD3 на землю. Рабочая область FatFs размещена в AXI SRAM для доступа из SDMMC IDMA.
+
+## Сборка CMake
+
+В терминале с `cmake`, `ninja` и `arm-none-eabi-gcc` в `PATH` выполните команды из корня репозитория. Для другого примера замените имя каталога.
 
 ```powershell
-$template = (Get-Location).Path
-$testDir = Join-Path ([System.IO.Path]::GetTempPath()) ([System.IO.Path]::GetRandomFileName())
-New-Item -ItemType Directory -Path $testDir | Out-Null
-Copy-Item -LiteralPath 'tests/TestConverter','tests/ADC_Recorder_Firmware_CPP' -Destination $testDir -Recurse
-
-Push-Location (Join-Path $testDir 'TestConverter')
-cargo generate --path $template --init --name test-converter --no-workspace --allow-commands --silent --define rust_target=thumbv7m-none-eabi --define rust_cpu=cortex-m3
-cargo build
-Pop-Location
-
-Push-Location (Join-Path $testDir 'ADC_Recorder_Firmware_CPP')
-cargo generate --path $template --init --name adc-recorder --no-workspace --allow-commands --silent --define rust_target=thumbv7em-none-eabihf --define rust_cpu=cortex-m7
-cargo build
+Push-Location tests/G071_SPI_DMA
+cmake --preset Debug
+cmake --build --preset Debug
 Pop-Location
 ```
 
-После преобразования точка входа и обработчики появляются в `Core/main.rs` и `Core/interrupts.rs`, а поддержка платы переносится в `Platform`. `cargo build` создаёт ELF и MAP в `target/<rust_target>/debug`.
+ELF появится в `tests/G071_SPI_DMA/build/Debug/`. Для повторной генерации откройте соответствующий `.ioc` в STM32CubeMX и выберите **Generate Code**.
+
+## Проверка Rust-шаблона
+
+Из корня репозитория запустите ту же проверку генерации, что и в CI. Понадобятся Python 3.11+ с `pycparser`, Rust с `rustfmt` и `cargo-generate`. Версии для CI указаны в [release.yml](../.github/workflows/release.yml).
+
+```powershell
+python tests/test_generation.py -v
+```
+
+Тест создаёт временную копию каждого проекта, запускает `cargo generate` с настройками его микроконтроллера и проверяет конфигурацию Cargo, созданные файлы и регистрацию обоих хуков в `.ioc`. Ошибка любого примера приводит к ненулевому коду завершения.
+
+Для отдельной сборки прошивки примените шаблон к копии примера с параметрами из [test_generation.py](test_generation.py) и выполните `cargo build` в каталоге полученного проекта. ELF и MAP появятся в `target/<rust_target>/debug`.
+
+## Ручной релиз
+
+Когда workflow находится в основной ветке, откройте **Actions → Release → Run workflow**, выберите ветку и введите тег версии, например `v1.0.0`. После успешной генерации всех проектов GitHub Actions ставит тег на проверенный коммит и публикует GitHub Release с автоматически составленным описанием. Ошибка или отмена тестов блокирует создание тега и релиза.

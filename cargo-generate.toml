@@ -1,5 +1,5 @@
 [template]
-ignore = ["tests", "rust", "CMakeUserPresets.json", "register-cubemx.rhai"]
+ignore = [".github", "tests", "rust", "CMakeUserPresets.json", "register-cubemx.rhai"]
 include = ["Cargo.toml", ".cargo/config.toml"]
 
 [hooks]
