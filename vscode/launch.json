@@ -1,0 +1,40 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "STM32 (ST-Link / SWD)",
+      "type": "cortex-debug",
+      "request": "launch",
+      "cwd": "${workspaceFolder}",
+      "executable": "${workspaceFolder}/target/{{rust_target}}/debug/{{project-name}}.elf",
+      "servertype": "stlink",
+      "serverpath": "${config:EPMVSCodeExtension.CLT.path}/STLink-gdb-server/bin/ST-LINK_gdbserver",
+      "stm32cubeprogrammer": "${config:EPMVSCodeExtension.CLT.path}/STM32CubeProgrammer/bin",
+      "armToolchainPath": "${config:EPMVSCodeExtension.CLT.path}/GNU-tools-for-STM32/bin",
+      "gdbPath": "${config:EPMVSCodeExtension.CLT.path}/GNU-tools-for-STM32/bin/arm-none-eabi-gdb",
+      "interface": "swd",
+      "runToEntryPoint": "main",
+      "preLaunchTask": "Cargo: build"
+    },
+    {
+      "name": "STM32 (OpenOCD / ST-Link)",
+      "type": "cortex-debug",
+      "request": "launch",
+      "cwd": "${workspaceFolder}",
+      "executable": "${workspaceFolder}/target/{{rust_target}}/debug/{{project-name}}.elf",
+      "servertype": "openocd",
+      "configFiles": ["interface/stlink.cfg", "${input:openocdTarget}"],
+      "armToolchainPath": "${config:EPMVSCodeExtension.CLT.path}/GNU-tools-for-STM32/bin",
+      "gdbPath": "${config:EPMVSCodeExtension.CLT.path}/GNU-tools-for-STM32/bin/arm-none-eabi-gdb",
+      "runToEntryPoint": "main",
+      "preLaunchTask": "Cargo: build"
+    }
+  ],
+  "inputs": [
+    {
+      "id": "openocdTarget",
+      "type": "promptString",
+      "description": "OpenOCD target script for your MCU (e.g. target/stm32h7x.cfg)"
+    }
+  ]
+}

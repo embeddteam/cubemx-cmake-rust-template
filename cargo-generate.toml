@@ -1,6 +1,6 @@
 [template]
-ignore = [".github", "tests", "rust", "CMakeUserPresets.json", "register-cubemx.rhai"]
-include = ["Cargo.toml", ".cargo/config.toml"]
+ignore = [".github", ".vscode", "tests", "rust", "CMakeUserPresets.json", "register-cubemx.rhai"]
+include = ["Cargo.toml", ".cargo/config.toml", "vscode/project.code-workspace", "vscode/launch.json"]
 
 [hooks]
 post = ["prepare-project.rhai"]
@@ -8,3 +8,11 @@ post = ["prepare-project.rhai"]
 [placeholders]
 rust_target = { type = "string", prompt = "Rust target for the MCU", regex = "^thumb[a-z0-9]+-none-eabi(hf)?$" }
 rust_cpu = { type = "string", prompt = "Rust target CPU", regex = "^cortex-m[a-z0-9]+$" }
+vscode = { type = "bool", prompt = "Create a VS Code workspace, build tasks, debugger and IntelliSense configuration?", default = false }
+gitignore = { type = "bool", prompt = "Create a .gitignore for CubeMX and Cargo?", default = false }
+
+[conditional.'!vscode']
+ignore = ["vscode"]
+
+[conditional.'!gitignore']
+ignore = ["project.gitignore"]

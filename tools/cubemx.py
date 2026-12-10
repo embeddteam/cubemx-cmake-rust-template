@@ -308,6 +308,49 @@ def export(root=ROOT):
     publish(root, inputs, convert(root, inputs))
 
 
+def configure_openocd(launch, ioc):
+    match = re.search(rb"^Mcu\.Family=(STM32[A-Z0-9+]+)\r?$", ioc.read_bytes(), re.M)
+    family = match[1].decode().lower() if match else ""
+    if family in {"stm32l0", "stm32l1"}:
+        script = family
+    elif family in {
+        "stm32c0", "stm32f0", "stm32f1", "stm32f2", "stm32f3", "stm32f4", "stm32f7",
+        "stm32g0", "stm32g4", "stm32h7", "stm32l4", "stm32l4+", "stm32l5", "stm32u0",
+        "stm32u5", "stm32wb", "stm32wba", "stm32wl",
+    }:
+        script = family.rstrip("+") + "x"
+    else:
+        return  # Keep the VS Code prompt for families without a known script.
+    template = launch.read_text(encoding="utf-8")
+    launch.write_text(template.replace("${input:openocdTarget}", f"target/{script}.cfg"), encoding="utf-8")
+
+
+def stage_optional_files(root, ioc):
+    # cargo-generate copies the staged tree into the existing project after this hook.
+    vscode = ROOT / "vscode"
+    files = {ROOT / "project.gitignore": Path(".gitignore")}
+    if vscode.is_dir():
+        for source in vscode.iterdir():
+            if source.suffix == ".code-workspace":
+                files[source] = ioc.with_suffix(".code-workspace").relative_to(root)
+            else:
+                files[source] = Path(".vscode") / source.name
+    for source, relative in files.items():
+        if not source.is_file():
+            continue
+        if os.path.lexists(root / relative):
+            print(f"Keeping existing {relative}")
+            source.unlink()
+        else:
+            if source == vscode / "launch.json":
+                configure_openocd(source, ioc)
+            staged = ROOT / relative
+            staged.parent.mkdir(parents=True, exist_ok=True)
+            source.rename(staged)
+    if vscode.is_dir():
+        vscode.rmdir()
+
+
 def init_template(root):
     ioc, settings = registered_ioc(root)
     cmake = root / "CMakeLists.txt"
@@ -318,6 +361,7 @@ def init_template(root):
     template_only = {"cargo-generate.toml", "prepare-project.rhai", ".cubemx-destination", cmake_template.name}
     inputs = {path: path.read_bytes() for path in cube_files(root / "Core")}
     outputs = convert(root, inputs)
+    stage_optional_files(root, ioc)
     generated = set(outputs)
     generated.update(root / path.relative_to(ROOT) for path in ROOT.rglob("*")
                      if path.is_file() and path.name not in template_only)

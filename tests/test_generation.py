@@ -1,5 +1,6 @@
 """Exercise cargo generate on the CubeMX projects shipped in tests/."""
 
+import json
 import shutil
 import subprocess
 import tempfile
@@ -25,12 +26,27 @@ class GenerationTests(unittest.TestCase):
             with self.subTest(project=project), tempfile.TemporaryDirectory() as temp:
                 dest = shutil.copytree(TESTS / project, Path(temp) / project)
                 name = project.lower().replace("_", "-")
-                subprocess.run(
+                vscode = project in {"F303_GPIO", "G071_SPI_DMA", "H743_FatFs_FreeRTOS"}
+                gitignore = project in {"F407_LwIP", "G071_SPI_DMA", "H743_FatFs_FreeRTOS"}
+                options = []
+                if vscode:
+                    options.extend(["--define", "vscode=true"])
+                if gitignore:
+                    options.extend(["--define", "gitignore=true"])
+                preserve = project == "H743_FatFs_FreeRTOS"
+                if preserve:
+                    (dest / ".vscode").mkdir()
+                    (dest / ".vscode/launch.json").write_bytes(b"// custom launch\r\n{}")
+                    (dest / ".gitignore").write_bytes(b"/custom/\r\n")
+                generation = subprocess.run(
                     ["cargo", "generate", "--path", str(TESTS.parent), "--init",
                      "--name", name, "--no-workspace", "--allow-commands", "--silent",
-                     "--define", f"rust_target={target}", "--define", f"rust_cpu={cpu}"],
-                    cwd=dest, check=True,
+                     "--define", f"rust_target={target}", "--define", f"rust_cpu={cpu}", *options],
+                    cwd=dest, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                 )
+                log = generation.stdout.decode("utf-8", errors="replace")
+                self.assertEqual(generation.returncode, 0, log)
+                self.assertEqual("https://github.com/embeddteam/EmbeddedProjectManager" in log, vscode, log)
 
                 manifest = tomllib.loads((dest / "Cargo.toml").read_text(encoding="utf-8"))
                 self.assertEqual(manifest["package"]["name"], name)
@@ -47,6 +63,37 @@ class GenerationTests(unittest.TestCase):
                     self.assertTrue((dest / hook).is_file(), hook)
                 self.assertFalse((dest / ".github/workflows/release.yml").exists())
                 self.assertFalse((dest / "tests").exists())
+                workspace = dest / f"{project}.code-workspace"
+                self.assertEqual(workspace.exists(), vscode)
+                self.assertEqual((dest / ".vscode").exists(), vscode)
+                self.assertEqual((dest / ".gitignore").exists(), gitignore)
+                self.assertFalse((dest / "vscode").exists())
+                self.assertFalse((dest / "project.gitignore").exists())
+                if vscode:
+                    settings = json.loads(workspace.read_bytes())["settings"]
+                    self.assertEqual(settings["rust-analyzer.cargo.target"], target)
+                    tasks = json.loads((dest / ".vscode/tasks.json").read_bytes())["tasks"]
+                    cpp = json.loads((dest / ".vscode/c_cpp_properties.json").read_bytes())
+                    self.assertEqual(cpp["configurations"][0]["configurationProvider"], "ms-vscode.cmake-tools")
+                    if preserve:
+                        self.assertEqual((dest / ".vscode/launch.json").read_bytes(), b"// custom launch\r\n{}")
+                    else:
+                        configs = json.loads((dest / ".vscode/launch.json").read_bytes())["configurations"]
+                        stlink, openocd = configs
+                        self.assertEqual((stlink["servertype"], openocd["servertype"]), ("stlink", "openocd"))
+                        for launch in configs:
+                            self.assertEqual(launch["executable"], f"${{workspaceFolder}}/target/{target}/debug/{name}.elf")
+                            self.assertIn(launch["preLaunchTask"], [task["label"] for task in tasks])
+                            for key in ("armToolchainPath", "gdbPath"):
+                                self.assertTrue(launch[key].startswith("${config:EPMVSCodeExtension.CLT.path}/"), key)
+                        for key in ("serverpath", "stm32cubeprogrammer"):
+                            self.assertTrue(stlink[key].startswith("${config:EPMVSCodeExtension.CLT.path}/"), key)
+                        family = {"F303_GPIO": "stm32f3x", "G071_SPI_DMA": "stm32g0x"}[project]
+                        self.assertEqual(openocd["configFiles"], ["interface/stlink.cfg", f"target/{family}.cfg"])
+                if preserve:
+                    self.assertEqual((dest / ".gitignore").read_bytes(), b"/custom/\r\n")
+                elif gitignore:
+                    self.assertIn("/target/", (dest / ".gitignore").read_text().splitlines())
 
 
 if __name__ == "__main__":
