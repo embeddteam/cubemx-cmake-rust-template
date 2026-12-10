@@ -29,6 +29,12 @@ cargo generate --git https://github.com/embeddteam/cubemx-cmake-rust-template.gi
 
 Для другого микроконтроллера сверьте `rust_cpu` и `rust_target` с параметрами `-mcpu` и `-mfloat-abi` в сгенерированном файле `cmake/gcc-arm-none-eabi.cmake`. Установите выбранную цель через `rustup target add`. Например, для Cortex-M3 используются `cortex-m3` и `thumbv7m-none-eabi`. Конвертер поддерживает типовые конструкции инициализации HAL и простые обработчики IRQ. Если в C-коде встретится неподдерживаемая конструкция, экспорт остановится с диагностикой.
 
+Для GitHub достаточно указать `владелец/репозиторий`, опустив `--git`, `https://github.com/` и `.git`. Флаги `-t`, `-n` и `-d` сокращают `--tag`, `--name` и `--define` соответственно. Например, для проекта `test103` на Cortex-M3 с версией шаблона `v0.1.1` команда выглядит так:
+
+```powershell
+cargo generate embeddteam/cubemx-cmake-rust-template -t v0.1.1 --init -n test103 --no-workspace --allow-commands -d rust_target=thumbv7m-none-eabi -d rust_cpu=cortex-m3
+```
+
 ### VS Code и .gitignore
 
 При генерации шаблон отдельно спрашивает, создать ли комплект VS Code и нужен ли `.gitignore`. Оба ответа по умолчанию — «нет». Для установки без этих вопросов добавьте к команде `--define vscode=true --define gitignore=true`. Каждый параметр можно задать отдельно. Если одноимённый файл уже есть в проекте, шаблон сохраняет его содержимое.
