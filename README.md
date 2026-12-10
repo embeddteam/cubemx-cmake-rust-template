@@ -25,6 +25,8 @@ python -m pip install pycparser
 cargo generate --git https://github.com/embeddteam/cubemx-cmake-rust-template.git --init --name uart-demo --no-workspace --allow-commands --define rust_target=thumbv7em-none-eabihf --define rust_cpu=cortex-m7
 ```
 
+При инициализации шаблон меняет стандартный `binaryDir` CubeMX в `CMakePresets.json` на `${sourceDir}/target/${presetName}`. Команды `cmake --preset Debug` и `cmake --preset Release` создают файлы сборки в `target/Debug` и `target/Release` соответственно. Пресеты со своим выходным каталогом сохраняют его.
+
 Для другого микроконтроллера сверьте `rust_cpu` и `rust_target` с параметрами `-mcpu` и `-mfloat-abi` в сгенерированном файле `cmake/gcc-arm-none-eabi.cmake`. Установите выбранную цель через `rustup target add`. Например, для Cortex-M3 используются `cortex-m3` и `thumbv7m-none-eabi`. Конвертер поддерживает типовые конструкции инициализации HAL и простые обработчики IRQ. Если в C-коде встретится неподдерживаемая конструкция, экспорт остановится с диагностикой.
 
 ### VS Code и .gitignore

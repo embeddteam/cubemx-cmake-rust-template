@@ -379,6 +379,16 @@ def init_template(root):
     if replaced != 1:
         project = cmake_template.read_text(encoding="utf-8")
     outputs[cmake] = (project.rstrip() + "\n\ninclude(Platform/native/firmware.cmake)\n").encode()
+    presets_path = root / "CMakePresets.json"
+    if presets_path.is_file():
+        presets = json.loads(presets_path.read_bytes())
+        changed = False
+        for preset in presets.get("configurePresets", []):
+            if preset.get("binaryDir") == "${sourceDir}/build/${presetName}":
+                preset["binaryDir"] = "${sourceDir}/target/${presetName}"
+                changed = True
+        if changed:
+            outputs[presets_path] = (json.dumps(presets, ensure_ascii=False, indent=4) + "\n").encode()
     outputs[ioc] = settings
     publish(root, inputs, outputs)
     cmake_template.unlink()

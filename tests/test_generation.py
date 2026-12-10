@@ -38,6 +38,13 @@ class GenerationTests(unittest.TestCase):
                     (dest / ".vscode").mkdir()
                     (dest / ".vscode/launch.json").write_bytes(b"// custom launch\r\n{}")
                     (dest / ".gitignore").write_bytes(b"/custom/\r\n")
+                presets_path = dest / "CMakePresets.json"
+                presets = json.loads(presets_path.read_bytes())
+                if preserve:
+                    presets["configurePresets"].append({
+                        "name": "Custom", "inherits": "Debug", "binaryDir": "${sourceDir}/out",
+                    })
+                    presets_path.write_text(json.dumps(presets), encoding="utf-8")
                 generation = subprocess.run(
                     ["cargo", "generate", "--path", str(TESTS.parent), "--init",
                      "--name", name, "--no-workspace", "--allow-commands", "--silent",
@@ -47,6 +54,9 @@ class GenerationTests(unittest.TestCase):
                 log = generation.stdout.decode("utf-8", errors="replace")
                 self.assertEqual(generation.returncode, 0, log)
                 self.assertEqual("https://github.com/embeddteam/EmbeddedProjectManager" in log, vscode, log)
+                default = next(p for p in presets["configurePresets"] if p["name"] == "default")
+                default["binaryDir"] = "${sourceDir}/target/${presetName}"
+                self.assertEqual(json.loads(presets_path.read_bytes()), presets)
 
                 manifest = tomllib.loads((dest / "Cargo.toml").read_text(encoding="utf-8"))
                 self.assertEqual(manifest["package"]["name"], name)
