@@ -14,5 +14,11 @@ gitignore = { type = "bool", prompt = "Create a .gitignore for CubeMX and Cargo?
 [conditional.'!vscode']
 ignore = ["vscode"]
 
+[conditional.'vscode'.placeholders]
+vscode_commands = { type = "bool", prompt = "Set up VS Code status-bar commands for firmware and build profile selection?", default = false }
+
+[conditional.'vscode && vscode_commands'.placeholders]
+vscode_profile = { type = "string", prompt = "Initial VS Code build profile", choices = ["Debug", "Release"], default = "Debug" }
+
 [conditional.'!gitignore']
 ignore = ["project.gitignore"]

@@ -337,11 +337,66 @@ def configure_openocd(launch, ioc):
     launch.write_text(template.replace("${input:openocdTarget}", f"target/{script}.cfg"), encoding="utf-8")
 
 
-def stage_optional_files(root, ioc):
+def configure_vscode_commands(vscode, project_name, profile):
+    task_path = vscode / "tasks.json"
+    tasks = json.loads(task_path.read_bytes())
+    build = tasks["tasks"][0]
+    firmware = "${command:statusBarParam.get.firmware}"
+    cargo_profile = "${command:statusBarParam.get.profile.cargo}"
+    profile_dir = "${command:statusBarParam.get.profile.dir}"
+    selected_task = "Cargo: build selected firmware"
+    tasks["tasks"].append({
+        **build,
+        "label": selected_task,
+        "args": ["build", "--bin", firmware, "--profile", cargo_profile],
+    })
+    build["group"] = "build"
+    tasks["inputs"] = [
+        {
+            "id": "firmware",
+            "type": "command",
+            "command": "statusBarParam.get.firmware",
+            "args": {"values": [project_name], "initialSelection": project_name},
+        },
+        {
+            "id": "profile",
+            "type": "command",
+            "command": "statusBarParam.get.profile",
+            "args": {
+                "values": [
+                    {"displayValue": "Debug", "value": {"cargo": "dev", "dir": "debug"}},
+                    {"displayValue": "Release", "value": {"cargo": "release", "dir": "release"}},
+                ],
+                "initialSelection": profile,
+            },
+        },
+    ]
+
+    launch_path = vscode / "launch.json"
+    launch = json.loads(launch_path.read_bytes())
+    for config in launch["configurations"]:
+        target_dir = config["executable"].rsplit("/", 2)[0]
+        config["executable"] = f"{target_dir}/{profile_dir}/{firmware}.elf"
+        config["preLaunchTask"] = selected_task
+
+    extensions_path = vscode / "extensions.json"
+    extensions = json.loads(extensions_path.read_bytes())
+    extensions["recommendations"].append("mschababerle.status-bar-param")
+    for path, config in ((task_path, tasks), (launch_path, launch), (extensions_path, extensions)):
+        path.write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
+
+
+def stage_optional_files(root, ioc, project_name, vscode_profile):
     # cargo-generate copies the staged tree into the existing project after this hook.
     vscode = ROOT / "vscode"
     files = {ROOT / "project.gitignore": Path(".gitignore")}
     if vscode.is_dir():
+        if vscode_profile:
+            if os.path.lexists(root / ".vscode/tasks.json"):
+                print("Skipping VS Code status-bar commands because .vscode/tasks.json already exists.")
+            else:
+                configure_vscode_commands(vscode, project_name, vscode_profile)
+                print("For VS Code status-bar commands, install Status Bar Parameter (mschababerle.status-bar-param).")
         for source in vscode.iterdir():
             if source.suffix == ".code-workspace":
                 files[source] = ioc.with_suffix(".code-workspace").relative_to(root)
@@ -363,7 +418,7 @@ def stage_optional_files(root, ioc):
         vscode.rmdir()
 
 
-def init_template(root):
+def init_template(root, project_name=None, vscode_profile=None):
     ioc, settings = registered_ioc(root)
     cmake = root / "CMakeLists.txt"
     if not (root / "cmake/stm32cubemx/CMakeLists.txt").is_file() or not cmake.is_file():
@@ -373,7 +428,7 @@ def init_template(root):
     template_only = {"cargo-generate.toml", "prepare-project.rhai", ".cubemx-destination", cmake_template.name}
     inputs = {path: path.read_bytes() for path in cube_files(root / "Core")}
     outputs = convert(root, inputs)
-    stage_optional_files(root, ioc)
+    stage_optional_files(root, ioc, project_name, vscode_profile)
     generated = set(outputs)
     generated.update(root / path.relative_to(ROOT) for path in ROOT.rglob("*")
                      if path.is_file() and path.name not in template_only)
@@ -415,11 +470,14 @@ def run(action):
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] == ["--init-template"]:
-        run(lambda: init_template(Path((ROOT / ".cubemx-destination").read_text(encoding="utf-8"))))
-    elif sys.argv[1:] == ["before"]:
+    args = sys.argv[1:]
+    if args[:1] == ["--init-template"] and len(args) in (1, 3):
+        run(lambda: init_template(
+            Path((ROOT / ".cubemx-destination").read_text(encoding="utf-8")), *args[1:],
+        ))
+    elif args == ["before"]:
         run(prepare)
-    elif sys.argv[1:] == ["after"]:
+    elif args == ["after"]:
         run(export)
     else:
         sys.exit("Usage: python tools/cubemx.py before|after")

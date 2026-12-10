@@ -6,13 +6,5 @@
     "cmake.configureOnOpen": true,
     "rust-analyzer.cargo.target": "{{rust_target}}",
     "rust-analyzer.check.allTargets": false
-  },
-  "extensions": {
-    "recommendations": [
-      "ms-vscode.cpptools",
-      "ms-vscode.cmake-tools",
-      "rust-lang.rust-analyzer",
-      "embedd-team.embedd-project-manager"
-    ]
   }
 }
