@@ -137,7 +137,7 @@ class Board:
                     val = f"(&raw mut {val}).cast()"
                 elif (isinstance(arg, ast.ID) and arg.name in self.constants
                       or isinstance(arg, ast.TernaryOp)
-                      or isinstance(arg, (ast.BinaryOp, ast.UnaryOp)) and arg.op in ("sizeof", "-")):
+                      or isinstance(arg, (ast.BinaryOp, ast.UnaryOp)) and arg.op in ("sizeof", "-", "|")):
                     val = f"({val}) as _"
                 args.append(val)
             if name.startswith("__HAL_"):

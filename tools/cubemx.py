@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -226,8 +227,15 @@ def interrupts(source, startup, *, freertos):
 
 
 def format_rust(source):
+    rustfmt = shutil.which("rustfmt")
+    if rustfmt is None:
+        cargo_home = Path(os.environ.get("CARGO_HOME") or Path.home() / ".cargo")
+        executable = "rustfmt.exe" if os.name == "nt" else "rustfmt"
+        rustfmt = shutil.which(str(cargo_home / "bin" / executable))
+    if rustfmt is None:
+        raise ValueError("rustfmt not found. Install it with: rustup component add rustfmt")
     result = subprocess.run(
-        ["rustfmt", "--edition", "2021", "--config", "skip_children=true", "--emit", "stdout"],
+        [rustfmt, "--edition", "2021", "--config", "skip_children=true", "--emit", "stdout"],
         input=source, text=True, capture_output=True,
     )
     if result.returncode:
@@ -315,7 +323,8 @@ def export(root=ROOT):
     if (state / "published.json").exists() and cleanup(core, state):
         return
     inputs = {path: path.read_bytes() for path in cube_files(core)}
-    if not inputs and all((core / name).is_file() for name in ("main.rs", "interrupts.rs")):
+    if (not inputs and not (state / "previous.json").exists()
+            and all((core / name).is_file() for name in ("main.rs", "interrupts.rs"))):
         return
     publish(root, inputs, convert(root, inputs))
 
